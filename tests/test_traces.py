@@ -1,11 +1,15 @@
-"""Trace summary tests: per-tool counts, durations, errors."""
+"""Trace summary and CSV export tests."""
+
+import csv
+import io
 
 from agent_ops import traces as traces_mod
 
 
-def _record(tool, duration_ms, status="ok"):
+def _record(tool, duration_ms, status="ok", session="default"):
     return {"kind": "trace", "tool": tool, "duration_ms": duration_ms,
-            "status": status, "timestamp": "2026-11-30T00:00:00+00:00"}
+            "status": status, "session": session,
+            "timestamp": "2026-11-30T00:00:00+00:00"}
 
 
 def test_summarise_per_tool_stats():
@@ -37,3 +41,35 @@ def test_summarise_ignores_non_trace_records():
     records = [_record("search", 100),
                {"kind": "cost", "model": "gpt-4o", "cost": 1.0}]
     assert traces_mod.summarise(records)["total_calls"] == 1
+
+
+def test_filter_traces_by_tool_status_and_slow():
+    records = [
+        _record("search", 350, "ok"),
+        _record("build", 4200, "error"),
+        _record("build", 1000, "ok"),
+        {"kind": "cost", "model": "gpt-4o", "cost": 1.0},
+    ]
+    assert len(traces_mod.filter_traces(records)) == 3
+    assert len(traces_mod.filter_traces(records, tool="build")) == 2
+    assert len(traces_mod.filter_traces(records, status="error")) == 1
+    assert len(traces_mod.filter_traces(records, slow=1000)) == 1
+    combined = traces_mod.filter_traces(
+        records, tool="build", status="error", slow=1000)
+    assert len(combined) == 1 and combined[0]["duration_ms"] == 4200
+
+
+def test_to_csv_writes_header_and_rows():
+    records = [
+        _record("search", 350, "ok", session="s1"),
+        _record("build,v2", 4200, "error", session="s2"),
+    ]
+    rows = list(csv.reader(io.StringIO(traces_mod.to_csv(records))))
+    assert rows[0] == ["timestamp", "session", "tool", "duration_ms", "status"]
+    assert rows[1] == ["2026-11-30T00:00:00+00:00", "s1", "search", "350", "ok"]
+    assert rows[2] == ["2026-11-30T00:00:00+00:00", "s2", "build,v2", "4200", "error"]
+
+
+def test_to_csv_empty_records_writes_only_header():
+    rows = list(csv.reader(io.StringIO(traces_mod.to_csv([]))))
+    assert rows == [["timestamp", "session", "tool", "duration_ms", "status"]]

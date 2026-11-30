@@ -1,5 +1,6 @@
 """CLI tests: run as a subprocess exactly as a user would."""
 
+import csv
 import json
 import subprocess
 import sys
@@ -225,3 +226,43 @@ def test_cli_empty_store_summaries(tmp_path):
     assert _json(r.stdout)["total_calls"] == 0
     r = _run(tmp_path, "prompts", "list")
     assert _json(r.stdout) == []
+
+
+def test_cli_traces_export_csv_and_filters(tmp_path):
+    _run(tmp_path, "cost", "log", "--model", "gpt-4o-mini",
+         "--input-tokens", "100", "--output-tokens", "50")
+    _run(tmp_path, "traces", "log", "--tool", "search", "--duration-ms", "350",
+         "--status", "ok", "--session", "dev")
+    _run(tmp_path, "traces", "log", "--tool", "build", "--duration-ms", "4200",
+         "--status", "error", "--session", "ci")
+    _run(tmp_path, "traces", "log", "--tool", "build", "--duration-ms", "800",
+         "--status", "ok", "--session", "ci")
+
+    out_all = tmp_path / "traces.csv"
+    r = _run(tmp_path, "traces", "export", "--out", str(out_all))
+    assert r.returncode == 0, r.stderr
+    with out_all.open(encoding="utf-8", newline="") as f:
+        rows = list(csv.reader(f))
+    assert rows[0] == ["timestamp", "session", "tool", "duration_ms", "status"]
+    assert len(rows) == 4
+    assert rows[1][1:] == ["dev", "search", "350", "ok"]
+    assert rows[2][1:] == ["ci", "build", "4200", "error"]
+    assert rows[3][1:] == ["ci", "build", "800", "ok"]
+
+    out_slow = tmp_path / "slow.csv"
+    r = _run(tmp_path, "traces", "export", "--out", str(out_slow),
+             "--tool", "build", "--status", "error", "--slow", "1000")
+    assert r.returncode == 0, r.stderr
+    with out_slow.open(encoding="utf-8", newline="") as f:
+        rows = list(csv.reader(f))
+    assert len(rows) == 2
+    assert rows[1][1:] == ["ci", "build", "4200", "error"]
+
+
+def test_cli_traces_export_empty_store(tmp_path):
+    out_empty = tmp_path / "empty.csv"
+    r = _run(tmp_path, "traces", "export", "--out", str(out_empty))
+    assert r.returncode == 0, r.stderr
+    with out_empty.open(encoding="utf-8", newline="") as f:
+        rows = list(csv.reader(f))
+    assert rows == [["timestamp", "session", "tool", "duration_ms", "status"]]

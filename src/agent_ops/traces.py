@@ -1,8 +1,35 @@
-"""Tool-call tracing: per-tool summary math over trace records.
+"""Tool-call tracing: per-tool summary math and CSV export over trace records.
 
 A trace record is ``{"kind": "trace", "tool": ..., "duration_ms": N,
 "status": "ok"|"error", "session": ...}``.
 """
+
+import csv
+import io
+
+CSV_COLUMNS = ("timestamp", "session", "tool", "duration_ms", "status")
+
+
+def filter_traces(records, *, tool=None, status=None, slow=None) -> list:
+    """Return trace records matching the optional tool/status/slow filters."""
+    traces = [r for r in records if r.get("kind") == "trace"]
+    if tool is not None:
+        traces = [r for r in traces if r.get("tool") == tool]
+    if status is not None:
+        traces = [r for r in traces if r.get("status") == status]
+    if slow is not None:
+        traces = [r for r in traces if int(r.get("duration_ms", 0)) > slow]
+    return traces
+
+
+def to_csv(records) -> str:
+    """Serialise trace records to CSV with a fixed header row."""
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n")
+    writer.writerow(CSV_COLUMNS)
+    for r in records:
+        writer.writerow([r.get(col, "") for col in CSV_COLUMNS])
+    return buf.getvalue()
 
 
 def summarise(records, days=None) -> dict:

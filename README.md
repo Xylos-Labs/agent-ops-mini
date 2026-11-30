@@ -25,6 +25,7 @@ python -m agent_ops traces log --tool search --duration-ms 350 --status ok
 python -m agent_ops traces log --tool build --duration-ms 4200 --status error
 python -m agent_ops traces list --slow 1000
 python -m agent_ops traces summary
+python -m agent_ops traces export --out traces.csv
 ```
 
 ## How it works
@@ -35,7 +36,7 @@ python -m agent_ops traces summary
 
 **Prompts.** Versions auto-increment per name. `show` prints the latest version by default; `diff` is a plain unified diff; `rollback` saves a new version whose text copies the old one, so history is never rewritten.
 
-**Traces.** `list` shows newest first; `--slow MS` keeps only calls slower than MS. `summary` reports per-tool call counts, average and max duration, and error counts, and names the slowest tool (highest average duration).
+**Traces.** `list` shows newest first; `--slow MS` keeps only calls slower than MS. `summary` reports per-tool call counts, average and max duration, and error counts, and names the slowest tool (highest average duration). `export --out PATH` writes trace records to CSV (`timestamp,session,tool,duration_ms,status`) with optional `--tool`, `--status`, and `--slow` filters.
 
 ## Project layout
 

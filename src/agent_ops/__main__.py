@@ -8,6 +8,7 @@ Usage:
   python -m agent_ops prompts diff --name greeting --from 1 --to 2
   python -m agent_ops traces log --tool search --duration-ms 350 --status ok
   python -m agent_ops traces summary
+  python -m agent_ops traces export --out traces.csv
 
 Store: one JSONL file, default ~/.agent-ops/ops.jsonl.
 Override with --store PATH or AGENT_OPS_STORE.
@@ -204,6 +205,21 @@ def cmd_traces_summary(args) -> int:
     return 0
 
 
+def cmd_traces_export(args) -> int:
+    records = store_mod.load_all(_store_path(args))
+    traces = traces_mod.filter_traces(
+        records, tool=args.tool, status=args.status, slow=args.slow,
+    )
+    out_path = Path(args.out)
+    try:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(traces_mod.to_csv(traces), encoding="utf-8")
+    except OSError as exc:
+        return _error(f"cannot write {args.out}: {exc}")
+    _print_json({"exported": len(traces), "out": str(out_path)})
+    return 0
+
+
 # ---------------------------------------------------------------- parser
 
 def _add_days(parser) -> None:
@@ -289,6 +305,13 @@ def build_parser() -> argparse.ArgumentParser:
     p = tr_sub.add_parser("summary", help="Per-tool counts and durations.")
     _add_days(p)
     p.set_defaults(func=cmd_traces_summary)
+    p = tr_sub.add_parser("export", help="Export trace records to a CSV file.")
+    p.add_argument("--out", required=True, help="Output CSV file path")
+    p.add_argument("--tool", default=None)
+    p.add_argument("--status", choices=["ok", "error"], default=None)
+    p.add_argument("--slow", type=int, default=None,
+                   help="Only calls slower than this many ms")
+    p.set_defaults(func=cmd_traces_export)
 
     return parser
 
