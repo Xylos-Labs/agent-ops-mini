@@ -192,6 +192,8 @@ def cmd_traces_list(args) -> int:
                if r.get("kind") == "trace"]
     if args.tool:
         records = [r for r in records if r.get("tool") == args.tool]
+    if args.status is not None:
+        records = [r for r in records if r.get("status") == args.status]
     if args.slow is not None:
         records = [r for r in records if int(r.get("duration_ms", 0)) > args.slow]
     _print_json(records[::-1])
@@ -283,6 +285,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_traces_log)
     p = tr_sub.add_parser("list", help="List tool calls, newest first.")
     p.add_argument("--tool", default=None)
+    p.add_argument("--status", choices=["ok", "error"],
+                   help="Only calls with this status")
     p.add_argument("--slow", type=int, default=None,
                    help="Only calls slower than this many ms")
     p.set_defaults(func=cmd_traces_list)

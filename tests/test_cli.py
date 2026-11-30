@@ -225,3 +225,23 @@ def test_cli_empty_store_summaries(tmp_path):
     assert _json(r.stdout)["total_calls"] == 0
     r = _run(tmp_path, "prompts", "list")
     assert _json(r.stdout) == []
+
+
+def test_cli_traces_filter_by_status(tmp_path):
+    for tool, ms, status in [("build", "50", "error"), ("test", "500", "error"),
+                             ("build", "200", "ok"), ("build", "300", "error")]:
+        logged = _run(tmp_path, "traces", "log", "--tool", tool,
+                      "--duration-ms", ms, "--status", status)
+        assert logged.returncode == 0, logged.stderr
+
+    def durations(*filters):
+        result = _run(tmp_path, "traces", "list", *filters)
+        assert result.returncode == 0, result.stderr
+        return [row["duration_ms"] for row in _json(result.stdout)]
+
+    assert durations("--status", "ok") == [200]
+    assert durations("--status", "error") == [300, 500, 50]
+    assert durations("--status", "error", "--tool", "build", "--slow", "50") == [300]
+    invalid = _run(tmp_path, "traces", "list", "--status", "failed")
+    assert invalid.returncode == 2
+    assert "--status" in invalid.stderr and "invalid choice" in invalid.stderr

@@ -24,6 +24,7 @@ python -m agent_ops prompts rollback --name greeting --version 1
 python -m agent_ops traces log --tool search --duration-ms 350 --status ok
 python -m agent_ops traces log --tool build --duration-ms 4200 --status error
 python -m agent_ops traces list --slow 1000
+python -m agent_ops traces list --status error
 python -m agent_ops traces summary
 ```
 
