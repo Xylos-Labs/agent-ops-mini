@@ -31,7 +31,7 @@ def test_compute_cost_unknown_model_is_zero_and_flagged():
 
 
 def test_compute_cost_unknown_model_with_overrides():
-    cost, price_in, price_out, known = cost_mod.compute_cost(
+    cost, _price_in, _price_out, known = cost_mod.compute_cost(
         "mystery-model-9", 1_000_000, 1_000_000,
         price_in=1.0, price_out=2.0)
     assert known is True

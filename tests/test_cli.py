@@ -12,6 +12,7 @@ def _run(tmp_path, *args, stdin=None):
     store = tmp_path / "ops.jsonl"
     return subprocess.run(
         [sys.executable, "-m", "agent_ops", "--store", str(store), *args],
+        check=False,
         capture_output=True, text=True, cwd=str(ROOT), input=stdin,
     )
 
@@ -23,8 +24,11 @@ def _json(stdout):
 # ---------------------------------------------------------------- version
 
 def test_version_flag(tmp_path):
-    r = subprocess.run([sys.executable, "-m", "agent_ops", "--version"],
-                       capture_output=True, text=True, cwd=str(ROOT))
+    r = subprocess.run(
+        [sys.executable, "-m", "agent_ops", "--version"],
+        check=False,
+        capture_output=True, text=True, cwd=str(ROOT),
+    )
     assert r.returncode == 0
     assert "agent-ops 0.1.0" in r.stdout
 

@@ -19,7 +19,9 @@ import os
 import sys
 from pathlib import Path
 
-from . import __version__, cost as cost_mod, prompts as prompts_mod
+from . import __version__
+from . import cost as cost_mod
+from . import prompts as prompts_mod
 from . import store as store_mod
 from . import traces as traces_mod
 
