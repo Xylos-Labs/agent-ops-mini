@@ -75,9 +75,11 @@ def cmd_cost_log(args) -> int:
 
 
 def cmd_cost_summary(args) -> int:
+    if args.top is not None and args.top < 1:
+        return _error("--top must be a positive integer")
     records = store_mod.load_all(_store_path(args))
     _print_json(cost_mod.summarise(
-        records, days=args.days, model=args.model, session=args.session))
+        records, days=args.days, model=args.model, session=args.session, top=args.top))
     return 0
 
 
@@ -260,6 +262,8 @@ def build_parser() -> argparse.ArgumentParser:
     _add_days(p)
     p.add_argument("--model", default=None)
     p.add_argument("--session", default=None)
+    p.add_argument("--top", type=int, default=None,
+                   help="Show only the N most expensive models, sorted highest first.")
     p.set_defaults(func=cmd_cost_summary)
 
     # prompts

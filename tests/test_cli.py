@@ -91,6 +91,25 @@ def test_cli_cost_summary_filters(tmp_path):
     assert _json(r.stdout)["calls"] == 1
 
 
+def test_cli_cost_summary_top(tmp_path):
+    _run(tmp_path, "cost", "log", "--model", "cheap",
+         "--input-tokens", "1000000", "--output-tokens", "0",
+         "--price-in", "1", "--price-out", "0")
+    _run(tmp_path, "cost", "log", "--model", "expensive",
+         "--input-tokens", "1000000", "--output-tokens", "0",
+         "--price-in", "3", "--price-out", "0")
+    r = _run(tmp_path, "cost", "summary", "--top", "1")
+    assert r.returncode == 0, r.stderr
+    out = _json(r.stdout)
+    assert list(out["by_model"]) == ["expensive"]
+    assert out["calls"] == 2
+    assert out["total_cost"] == 4.0
+
+    r = _run(tmp_path, "cost", "summary", "--top", "0")
+    assert r.returncode == 2
+    assert "--top must be a positive integer" in r.stderr
+
+
 # ---------------------------------------------------------------- prompts
 
 def test_cli_prompts_full_flow(tmp_path):

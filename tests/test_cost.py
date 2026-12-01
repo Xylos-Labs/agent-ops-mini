@@ -67,3 +67,19 @@ def test_summarise_empty_store():
     out = cost_mod.summarise([])
     assert out == {"calls": 0, "input_tokens": 0, "output_tokens": 0,
                    "total_cost": 0.0, "by_model": {}}
+
+
+def test_summarise_top_ranks_models_by_cost_and_preserves_totals():
+    records = [
+        _record("cheap", 100, 100, 0.01),
+        _record("expensive", 100, 100, 5.0),
+        _record("middle", 100, 100, 1.0),
+        _record("expensive", 100, 100, 1.5),
+    ]
+    out = cost_mod.summarise(records, top=2)
+    assert list(out["by_model"]) == ["expensive", "middle"]
+    assert out["by_model"]["expensive"]["cost"] == 6.5
+    assert out["calls"] == 4
+    assert out["input_tokens"] == 400
+    assert out["output_tokens"] == 400
+    assert out["total_cost"] == 7.51

@@ -38,7 +38,7 @@ def compute_cost(model, input_tokens, output_tokens, price_in=None, price_out=No
     return round(cost, 6), price_in, price_out, True
 
 
-def summarise(records, days=None, model=None, session=None) -> dict:
+def summarise(records, days=None, model=None, session=None, top=None) -> dict:
     """Totals over cost records, with a per-model breakdown."""
     from . import store as store_mod
 
@@ -57,6 +57,9 @@ def summarise(records, days=None, model=None, session=None) -> dict:
         entry["input_tokens"] += int(r.get("input_tokens", 0))
         entry["output_tokens"] += int(r.get("output_tokens", 0))
         entry["cost"] = round(entry["cost"] + float(r.get("cost", 0.0)), 6)
+    if top is not None:
+        ranked = sorted(by_model.items(), key=lambda item: item[1]["cost"], reverse=True)
+        by_model = dict(ranked[:top])
     return {
         "calls": len(costs),
         "input_tokens": sum(int(r.get("input_tokens", 0)) for r in costs),
