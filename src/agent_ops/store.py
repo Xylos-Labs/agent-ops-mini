@@ -7,6 +7,7 @@ database, no API key. The file is the ops log.
 
 import json
 import secrets
+import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -20,16 +21,39 @@ def _new_id() -> str:
 
 
 def load_all(store_path: Path) -> list:
-    """Return all records in file order. Missing file means no records."""
+    """Return all records in file order. Missing file means no records.
+
+    Lines that are not a JSON object (e.g. a write cut short by a crash) are
+    skipped with a warning on stderr, so one bad line cannot break every command.
+    """
     if not store_path.exists():
         return []
     records = []
-    for line in store_path.read_text(encoding="utf-8").splitlines():
+    lines = store_path.read_text(encoding="utf-8").splitlines()
+    for lineno, line in enumerate(lines, start=1):
         line = line.strip()
         if not line:
             continue
-        records.append(json.loads(line))
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            record = None
+        if not isinstance(record, dict):
+            print(f"warning: skipping unreadable line {lineno} in {store_path}",
+                  file=sys.stderr)
+            continue
+        records.append(record)
     return records
+
+
+def _ends_mid_line(store_path: Path) -> bool:
+    """True if the file exists, is non-empty and does not end with a newline."""
+    try:
+        with store_path.open("rb") as f:
+            f.seek(-1, 2)
+            return f.read(1) != b"\n"
+    except OSError:  # missing or empty file
+        return False
 
 
 def append_record(store_path: Path, kind: str, **fields) -> dict:
@@ -37,8 +61,11 @@ def append_record(store_path: Path, kind: str, **fields) -> dict:
     record = {"id": _new_id(), "timestamp": _now_iso(), "kind": kind}
     record.update(fields)
     store_path.parent.mkdir(parents=True, exist_ok=True)
+    line = json.dumps(record, ensure_ascii=False) + "\n"
+    if _ends_mid_line(store_path):
+        line = "\n" + line  # don't glue the new record onto a truncated line
     with store_path.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        f.write(line)
     return record
 
 
