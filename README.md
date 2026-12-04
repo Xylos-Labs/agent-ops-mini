@@ -39,7 +39,7 @@ python -m agent_ops traces export --out traces.csv
 
 ## How it works
 
-**Store.** Default `~/.agent-ops/ops.jsonl`. Override with `--store PATH` or `AGENT_OPS_STORE`. Each record has `id`, `timestamp`, `kind` (`cost`, `prompt` or `trace`), plus the fields for that kind.
+**Store.** Default `~/.agent-ops/ops.jsonl`. Override with `--store PATH` or `AGENT_OPS_STORE`. Each record has `id`, `timestamp`, `kind` (`cost`, `prompt` or `trace`), plus the fields for that kind. Writes take an exclusive lock on a sidecar `ops.jsonl.lock` file, so several agents can log at once without losing or mixing lines; reads never wait on it.
 
 **Cost.** Cost is computed from a small built-in per-1M-token price table for common models (gpt-4o, gpt-4o-mini, claude-sonnet-4, claude-haiku, gemini-2.5-flash). Prices are a snapshot of public list prices and are approximate. An unknown model costs 0.00 and is flagged `price_unknown: true`; pass `--price-in` / `--price-out` (USD per 1M tokens) to override for one call.
 
