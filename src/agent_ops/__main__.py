@@ -9,6 +9,7 @@ Usage:
   python -m agent_ops traces log --tool search --duration-ms 350 --status ok
   python -m agent_ops traces summary
   python -m agent_ops traces export --out traces.csv
+  python -m agent_ops doctor
 
 Store: one JSONL file, default ~/.agent-ops/ops.jsonl.
 Override with --store PATH or AGENT_OPS_STORE.
@@ -269,6 +270,19 @@ def cmd_traces_export(args) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- doctor
+
+def cmd_doctor(args) -> int:
+    store_path = _store_path(args)
+    report = store_mod.check_store(store_path)
+    note = "" if report["exists"] else " (not created yet)"
+    print(f"Store: {store_path}{note}")
+    print(f"Records: {report['records']}, problems: {len(report['problems'])}")
+    for p in report["problems"]:
+        print(f"  line {p['line']}: {p['reason']}")
+    return 1 if report["problems"] else 0
+
+
 # ---------------------------------------------------------------- parser
 
 def _add_days(parser) -> None:
@@ -373,6 +387,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--slow", type=int, default=None,
                    help="Only calls slower than this many ms")
     p.set_defaults(func=cmd_traces_export)
+
+    # doctor
+    p = groups.add_parser("doctor", help="Check the store for unreadable or broken records.")
+    p.set_defaults(func=cmd_doctor)
 
     return parser
 
