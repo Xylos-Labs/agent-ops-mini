@@ -23,15 +23,10 @@ def _new_id() -> str:
     return secrets.token_hex(4)
 
 
-def load_all(store_path: Path) -> list:
-    """Return all records in file order. Missing file means no records.
-
-    Lines that are not a JSON object (e.g. a write cut short by a crash) are
-    skipped with a warning on stderr, so one bad line cannot break every command.
-    """
+def _read_lines(store_path: Path):
+    """Yield (line number, record) for each non-blank line; record is None if unreadable."""
     if not store_path.exists():
-        return []
-    records = []
+        return
     lines = store_path.read_text(encoding="utf-8").splitlines()
     for lineno, line in enumerate(lines, start=1):
         line = line.strip()
@@ -41,12 +36,67 @@ def load_all(store_path: Path) -> list:
             record = json.loads(line)
         except json.JSONDecodeError:
             record = None
-        if not isinstance(record, dict):
+        yield lineno, record if isinstance(record, dict) else None
+
+
+def load_all(store_path: Path) -> list:
+    """Return all records in file order. Missing file means no records.
+
+    Lines that are not a JSON object (e.g. a write cut short by a crash) are
+    skipped with a warning on stderr, so one bad line cannot break every command.
+    """
+    records = []
+    for lineno, record in _read_lines(store_path):
+        if record is None:
             print(f"warning: skipping unreadable line {lineno} in {store_path}",
                   file=sys.stderr)
             continue
         records.append(record)
     return records
+
+
+# Fields every record needs, and the extra fields each kind needs.
+REQUIRED_FIELDS = ("id", "timestamp", "kind")
+KIND_FIELDS = {
+    "cost": ("model", "cost"),
+    "prompt": ("name", "version", "text"),
+    "trace": ("tool", "duration_ms"),
+}
+
+
+def _record_problem(record: dict):
+    """Return why a parsed record is broken, or None if it looks healthy."""
+    missing = [f for f in REQUIRED_FIELDS if f not in record]
+    kind = record.get("kind")
+    if kind is not None and kind not in KIND_FIELDS:
+        return f"unknown kind {kind!r}"
+    missing += [f for f in KIND_FIELDS.get(kind, ()) if f not in record]
+    if missing:
+        return "missing field(s): " + ", ".join(missing)
+    try:
+        ts = datetime.fromisoformat(str(record["timestamp"]))
+    except ValueError:
+        return f"invalid timestamp {record['timestamp']!r}"
+    if ts.tzinfo is None:  # would break --days filtering
+        return f"timestamp has no timezone {record['timestamp']!r}"
+    return None
+
+
+def check_store(store_path: Path) -> dict:
+    """Health report: record count and a (line, reason) entry per bad line.
+
+    A missing file is healthy and empty.
+    """
+    records, problems = 0, []
+    for lineno, record in _read_lines(store_path):
+        if record is None:
+            problems.append({"line": lineno, "reason": "not a JSON object"})
+            continue
+        records += 1
+        reason = _record_problem(record)
+        if reason:
+            problems.append({"line": lineno, "reason": reason})
+    return {"exists": store_path.exists(), "records": records, "problems": problems}
 
 
 def _ends_mid_line(store_path: Path) -> bool:

@@ -422,3 +422,26 @@ def test_cli_traces_list_session_filter(tmp_path):
 
     r_all = _run(tmp_path, "traces", "list")
     assert len(_json(r_all.stdout)) == 4
+
+
+# ---------------------------------------------------------------- doctor
+
+def test_cli_doctor_missing_store_is_healthy(tmp_path):
+    r = _run(tmp_path, "doctor")
+    assert r.returncode == 0, r.stderr
+    assert "(not created yet)" in r.stdout
+    assert "Records: 0, problems: 0" in r.stdout
+
+
+def test_cli_doctor_healthy_then_bad_line(tmp_path):
+    _run(tmp_path, "traces", "log", "--tool", "search", "--duration-ms", "5")
+    r = _run(tmp_path, "doctor")
+    assert r.returncode == 0, r.stderr
+    assert "Records: 1, problems: 0" in r.stdout
+
+    with (tmp_path / "ops.jsonl").open("a", encoding="utf-8") as f:
+        f.write("not json\n")
+    r = _run(tmp_path, "doctor")
+    assert r.returncode == 1
+    assert "Records: 1, problems: 1" in r.stdout
+    assert "line 2: not a JSON object" in r.stdout

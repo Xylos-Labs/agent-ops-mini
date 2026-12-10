@@ -1,5 +1,6 @@
 """Tests for the JSONL store."""
 
+import json
 import multiprocessing
 import threading
 import time
@@ -77,3 +78,52 @@ def test_append_after_corrupt_line_still_loads(tmp_path):
     store_mod.append_record(path, "cost", model="gpt-4o")
     records = store_mod.load_all(path)
     assert len(records) == 1 and records[0]["model"] == "gpt-4o"
+
+
+# ---------------------------------------------------------------- check_store
+
+def _good(kind="trace", **extra):
+    base = {"id": "a", "timestamp": "2026-12-01T00:00:00+00:00", "kind": kind}
+    fields = {"cost": {"model": "gpt-4o", "cost": 0.1},
+              "prompt": {"name": "g", "version": 1, "text": "hi"},
+              "trace": {"tool": "search", "duration_ms": 5}}[kind]
+    return json.dumps({**base, **fields, **extra})
+
+
+def test_check_store_missing_file_is_healthy_and_empty(tmp_path):
+    report = store_mod.check_store(tmp_path / "nope.jsonl")
+    assert report == {"exists": False, "records": 0, "problems": []}
+
+
+def test_check_store_healthy(tmp_path):
+    path = tmp_path / "ops.jsonl"
+    path.write_text("\n".join(_good(k) for k in ("cost", "prompt", "trace")) + "\n",
+                    encoding="utf-8")
+    report = store_mod.check_store(path)
+    assert report["records"] == 3 and report["problems"] == []
+
+
+def test_check_store_reports_each_problem_with_line(tmp_path):
+    path = tmp_path / "ops.jsonl"
+    no_kind_field = json.loads(_good())
+    del no_kind_field["tool"]
+    lines = [
+        _good(),                                      # 1 ok
+        "not json",                                   # 2
+        '{"id": "b", "kind": "trace"}',               # 3 missing timestamp + tool...
+        _good(kind="trace", timestamp="yesterday"),   # 4
+        _good(kind="trace", timestamp="2026-12-01T00:00:00"),  # 5 naive
+        json.dumps({**json.loads(_good()), "kind": "weird"}),  # 6
+        json.dumps(no_kind_field),                    # 7
+    ]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    report = store_mod.check_store(path)
+    assert report["records"] == 6
+    reasons = {p["line"]: p["reason"] for p in report["problems"]}
+    assert sorted(reasons) == [2, 3, 4, 5, 6, 7]
+    assert reasons[2] == "not a JSON object"
+    assert "timestamp" in reasons[3] and "tool" in reasons[3]
+    assert "invalid timestamp" in reasons[4]
+    assert "no timezone" in reasons[5]
+    assert "unknown kind" in reasons[6]
+    assert reasons[7] == "missing field(s): tool"

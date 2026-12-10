@@ -35,6 +35,9 @@ python -m agent_ops traces list --slow 1000
 python -m agent_ops traces list --status error
 python -m agent_ops traces summary
 python -m agent_ops traces export --out traces.csv
+
+# Check the store for unreadable or broken records
+python -m agent_ops doctor
 ```
 
 ## How it works
@@ -46,6 +49,8 @@ python -m agent_ops traces export --out traces.csv
 **Prompts.** Versions auto-increment per name. `show` prints the latest version by default; `diff` is a plain unified diff; `rollback` saves a new version whose text copies the old one, so history is never rewritten.
 
 **Traces.** `list` shows newest first; `--slow MS` keeps only calls slower than MS. `summary` reports per-tool call counts, average and max duration, and error counts, and names the slowest tool (highest average duration). `export --out PATH` writes trace records to CSV (`timestamp,session,tool,duration_ms,status`) with optional `--tool`, `--status`, and `--slow` filters.
+
+**Doctor.** `doctor` prints the store path, the record count and one line per problem (line number and reason): lines that are not JSON, missing fields, unknown kinds, and timestamps that are invalid or have no timezone. It exits 0 when the store is healthy (a missing store counts as healthy and empty) and 1 when it finds problems, so it can run in CI or a cron job.
 
 ## Project layout
 
