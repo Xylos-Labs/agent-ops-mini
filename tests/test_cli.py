@@ -34,6 +34,40 @@ def test_version_flag(tmp_path):
     assert "agent-ops 0.1.0" in r.stdout
 
 
+def test_init_creates_store_and_preserves_existing_records(tmp_path, monkeypatch):
+    env_path = tmp_path / "from-env" / "events.jsonl"
+    monkeypatch.setenv("AGENT_OPS_STORE", str(env_path))
+    first = subprocess.run(
+        [sys.executable, "-m", "agent_ops", "init"],
+        check=False,
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+    )
+    assert first.returncode == 0, first.stderr
+    assert str(env_path) in first.stdout
+    assert env_path.read_bytes() == b""
+
+    explicit_dir = tmp_path / "from-flag"
+    created = _run(explicit_dir, "init")
+    assert created.returncode == 0, created.stderr
+    store = explicit_dir / "ops.jsonl"
+    record = b'{"kind":"trace"}\n'
+    store.write_bytes(record)
+    repeat = _run(explicit_dir, "init")
+    assert repeat.returncode == 0, repeat.stderr
+    assert "already exists" in repeat.stdout
+    assert str(store) in repeat.stdout
+    assert store.read_bytes() == record
+
+
+def test_init_rejects_directory_as_store(tmp_path):
+    (tmp_path / "ops.jsonl").mkdir()
+    result = _run(tmp_path, "init")
+    assert result.returncode == 2
+    assert "not a regular file" in result.stderr
+
+
 # ---------------------------------------------------------------- cost
 
 def test_cli_cost_log_and_summary(tmp_path):

@@ -50,6 +50,23 @@ def _error(msg: str) -> int:
     return 2
 
 
+def cmd_init(args) -> int:
+    """Create the configured store without replacing existing records."""
+    path = _store_path(args)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch(exist_ok=False)
+    except FileExistsError:
+        if not path.is_file():
+            return _error(f"not a regular file: {path}")
+        print(f"Store already exists at {path}")
+    except OSError as exc:
+        return _error(str(exc))
+    else:
+        print(f"Store ready at {path}")
+    return 0
+
+
 # ---------------------------------------------------------------- cost
 
 _DATE_RE = re.compile(
@@ -287,6 +304,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version",
                         version=f"agent-ops {__version__}")
     groups = parser.add_subparsers(dest="group", required=True)
+
+    init_p = groups.add_parser("init", help="Create an empty store.")
+    init_p.set_defaults(func=cmd_init)
 
     # cost
     cost_p = groups.add_parser("cost", help="Track LLM token usage and cost.")
