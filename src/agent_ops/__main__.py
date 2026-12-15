@@ -279,7 +279,8 @@ def cmd_doctor(args) -> int:
     print(f"Store: {store_path}{note}")
     print(f"Records: {report['records']}, problems: {len(report['problems'])}")
     for p in report["problems"]:
-        print(f"  line {p['line']}: {p['reason']}")
+        where = f"line {p['line']}: " if p["line"] is not None else ""
+        print(f"  {where}{p['reason']}")
     return 1 if report["problems"] else 0
 
 
