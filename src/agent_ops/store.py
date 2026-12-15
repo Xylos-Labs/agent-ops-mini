@@ -85,8 +85,14 @@ def _record_problem(record: dict):
 def check_store(store_path: Path) -> dict:
     """Health report: record count and a (line, reason) entry per bad line.
 
-    A missing file is healthy and empty.
+    A missing file is healthy and empty. A path that exists but is not a
+    regular file (for example a directory) is reported as one problem
+    instead of raising, so doctor never crashes on the store it checks.
     """
+    if store_path.exists() and not store_path.is_file():
+        return {"exists": True, "records": 0,
+                "problems": [{"line": None,
+                              "reason": "store path is not a regular file"}]}
     records, problems = 0, []
     for lineno, record in _read_lines(store_path):
         if record is None:
