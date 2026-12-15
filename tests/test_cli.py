@@ -445,3 +445,11 @@ def test_cli_doctor_healthy_then_bad_line(tmp_path):
     assert r.returncode == 1
     assert "Records: 1, problems: 1" in r.stdout
     assert "line 2: not a JSON object" in r.stdout
+
+def test_cli_doctor_directory_store_reports_problem(tmp_path):
+    (tmp_path / "ops.jsonl").mkdir()
+    r = _run(tmp_path, "doctor")
+    assert r.returncode == 1
+    assert "Records: 0, problems: 1" in r.stdout
+    assert "store path is not a regular file" in r.stdout
+    assert "Traceback" not in r.stderr
