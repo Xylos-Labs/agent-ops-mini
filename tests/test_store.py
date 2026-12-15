@@ -127,3 +127,12 @@ def test_check_store_reports_each_problem_with_line(tmp_path):
     assert "no timezone" in reasons[5]
     assert "unknown kind" in reasons[6]
     assert reasons[7] == "missing field(s): tool"
+
+def test_check_store_directory_is_a_problem_not_a_crash(tmp_path):
+    path = tmp_path / "ops.jsonl"
+    path.mkdir()
+    report = store_mod.check_store(path)
+    assert report["exists"] is True
+    assert report["records"] == 0
+    assert report["problems"] == [
+        {"line": None, "reason": "store path is not a regular file"}]
