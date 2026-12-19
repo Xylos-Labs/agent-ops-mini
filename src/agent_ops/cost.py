@@ -38,8 +38,8 @@ def compute_cost(model, input_tokens, output_tokens, price_in=None, price_out=No
     return round(cost, 6), price_in, price_out, True
 
 
-def summarise(records, days=None, model=None, session=None, top=None) -> dict:
-    """Totals over cost records, with a per-model breakdown."""
+def filter_costs(records, days=None, model=None, session=None):
+    """Select cost records in store order for summaries and exports."""
     from . import store as store_mod
 
     costs = [r for r in records if r.get("kind") == "cost"]
@@ -48,6 +48,12 @@ def summarise(records, days=None, model=None, session=None, top=None) -> dict:
         costs = [r for r in costs if r.get("model") == model]
     if session:
         costs = [r for r in costs if r.get("session") == session]
+    return costs
+
+
+def summarise(records, days=None, model=None, session=None, top=None) -> dict:
+    """Totals over cost records, with a per-model breakdown."""
+    costs = filter_costs(records, days=days, model=model, session=session)
     by_model = {}
     for r in costs:
         entry = by_model.setdefault(r.get("model", ""), {

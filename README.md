@@ -21,6 +21,7 @@ python -m agent_ops cost log --model gpt-4o-mini --input-tokens 1200 --output-to
 python -m agent_ops cost summary --days 7
 # Warn and exit with status 1 if the last 7 days cost more than 5 USD
 python -m agent_ops cost summary --days 7 --budget 5
+python -m agent_ops cost export --out costs.csv --days 30 --model gpt-4o-mini
 
 # Version a prompt, then change it and compare
 python -m agent_ops prompts save --name greeting --text "Hello, how can I help?"

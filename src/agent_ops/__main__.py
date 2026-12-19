@@ -16,6 +16,7 @@ Override with --store PATH or AGENT_OPS_STORE.
 """
 
 import argparse
+import csv
 import json
 import math
 import os
@@ -120,6 +121,29 @@ def cmd_cost_log(args) -> int:
     if not known:
         print(f"note: no price for model {args.model!r}; cost recorded as 0.00 "
               f"(use --price-in/--price-out to override)", file=sys.stderr)
+    return 0
+
+
+def cmd_cost_export(args) -> int:
+    store = _store_path(args)
+    out_path = Path(args.out)
+    try:
+        if out_path.resolve() == store.resolve() or (
+            store.exists() and out_path.exists() and out_path.samefile(store)
+        ):
+            return _error("cannot export over the active store")
+        costs = cost_mod.filter_costs(
+            store_mod.load_all(store), days=args.days, model=args.model, session=args.session)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with out_path.open("w", encoding="utf-8", newline="") as f:
+            writer = csv.writer(f)
+            columns = ("timestamp", "session", "model", "input_tokens", "output_tokens")
+            writer.writerow((*columns, "cost_usd"))
+            for record in costs:
+                writer.writerow([record.get(key, "") for key in (*columns, "cost")])
+    except OSError as exc:
+        return _error(f"cannot export costs: {exc}")
+    _print_json({"exported": len(costs), "out": str(out_path)})
     return 0
 
 
@@ -347,6 +371,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--budget", type=float, metavar="USD",
                    help="Warn and exit with status 1 if filtered spend exceeds this amount.")
     p.set_defaults(func=cmd_cost_summary)
+    p = cost_sub.add_parser("export", help="Write individual cost records to CSV.")
+    _add_days(p)
+    p.add_argument("--model", default=None)
+    p.add_argument("--session", default=None)
+    p.add_argument("--out", required=True, metavar="PATH")
+    p.set_defaults(func=cmd_cost_export)
 
     # prompts
     pr_p = groups.add_parser("prompts", help="Version prompts.")

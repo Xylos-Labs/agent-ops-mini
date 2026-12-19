@@ -487,3 +487,40 @@ def test_cli_doctor_directory_store_reports_problem(tmp_path):
     assert "Records: 0, problems: 1" in r.stdout
     assert "store path is not a regular file" in r.stdout
     assert "Traceback" not in r.stderr
+
+
+def test_cost_export_empty_and_filtered(tmp_path):
+    dest = tmp_path / "reports" / "costs.csv"
+    args = ("cost", "export", "--out", str(dest))
+    result = _run(tmp_path, *args)
+    assert result.returncode == 0, result.stderr
+    assert dest.read_text(encoding="utf-8").splitlines() == [
+        "timestamp,session,model,input_tokens,output_tokens,cost_usd"
+    ]
+
+    def log(model, session, *extra):
+        r = _run(tmp_path, "cost", "log", "--model", model, "--session", session,
+                 "--input-tokens", "1000000", "--output-tokens", "1000000", *extra)
+        assert r.returncode == 0, r.stderr
+        return _json(r.stdout)
+
+    kept = log("gpt-4o-mini", "run,1")
+    log("gpt-4o", "run,1")
+    log("gpt-4o-mini", "other")
+    log("gpt-4o-mini", "run,1", "--date", "2000-01-01")
+    result = _run(tmp_path, *args, "--model", "gpt-4o-mini", "--session", "run,1", "--days", "7")
+    assert result.returncode == 0, result.stderr
+    assert _json(result.stdout)["exported"] == 1
+    with dest.open(encoding="utf-8", newline="") as f:
+        assert list(csv.reader(f))[1:] == [
+            [kept["timestamp"], "run,1", "gpt-4o-mini", "1000000", "1000000", "0.75"]
+        ]
+
+
+def test_cost_export_rejects_store_as_destination(tmp_path):
+    path = tmp_path / "ops.jsonl"
+    path.write_text("", encoding="utf-8")
+    result = _run(tmp_path, "cost", "export", "--out", str(path))
+    assert result.returncode != 0
+    assert "active store" in result.stderr
+    assert path.read_text(encoding="utf-8") == ""
