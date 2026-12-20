@@ -40,6 +40,127 @@ python -m agent_ops traces export --out traces.csv
 python -m agent_ops doctor
 ```
 
+## Worked examples
+
+Run these Bash blocks after the Quick start installation. Each uses its own
+temporary store and removes it when the block exits. All inputs are fictional:
+the examples do not call a model or execute the tools named in the traces.
+
+### Estimate the cost of a session
+
+Record two made-up calls for one session. The summary reports an estimated
+cost in USD using the built-in price snapshot.
+
+```bash
+(
+  set -eu
+  demo_dir=$(mktemp -d)
+  export AGENT_OPS_STORE="$demo_dir/cost.jsonl"
+  trap 'rm -f -- "$AGENT_OPS_STORE" "${AGENT_OPS_STORE}.lock"; rmdir -- "$demo_dir"' EXIT
+
+  python -m agent_ops init >/dev/null
+  python -m agent_ops cost log --model gpt-4o-mini --session newsletter \
+    --input-tokens 1200 --output-tokens 300 >/dev/null
+  python -m agent_ops cost log --model gpt-4o-mini --session newsletter \
+    --input-tokens 800 --output-tokens 200 >/dev/null
+  python -m agent_ops cost summary --session newsletter --days 7
+)
+```
+
+Output:
+
+```json
+{
+  "calls": 2,
+  "input_tokens": 2000,
+  "output_tokens": 500,
+  "total_cost": 0.0006,
+  "by_model": {
+    "gpt-4o-mini": {
+      "calls": 2,
+      "input_tokens": 2000,
+      "output_tokens": 500,
+      "cost": 0.0006
+    }
+  }
+}
+```
+
+### Compare two versions of a prompt
+
+Let Bash fill in the audience before saving each version. Compare the
+versions, then show the latest saved text.
+
+```bash
+(
+  set -eu
+  demo_dir=$(mktemp -d)
+  export AGENT_OPS_STORE="$demo_dir/prompts.jsonl"
+  trap 'rm -f -- "$AGENT_OPS_STORE" "${AGENT_OPS_STORE}.lock"; rmdir -- "$demo_dir"' EXIT
+
+  audience='museum volunteers'
+  python -m agent_ops prompts save --name welcome \
+    --text "Write a welcome note for $audience." >/dev/null
+  python -m agent_ops prompts save --name welcome \
+    --text "Write a two-sentence welcome note for $audience." >/dev/null
+  python -m agent_ops prompts diff --name welcome --from 1 --to 2
+  python -m agent_ops prompts show --name welcome
+)
+```
+
+Output:
+
+```text
+--- welcome v1
++++ welcome v2
+@@ -1 +1 @@
+-Write a welcome note for museum volunteers.
++Write a two-sentence welcome note for museum volunteers.
+Write a two-sentence welcome note for museum volunteers.
+```
+
+### Find the slowest tool in a trace
+
+Log three simulated calls. The summary shows which tool had the highest
+average duration and how many errors each tool recorded.
+
+```bash
+(
+  set -eu
+  demo_dir=$(mktemp -d)
+  export AGENT_OPS_STORE="$demo_dir/traces.jsonl"
+  trap 'rm -f -- "$AGENT_OPS_STORE" "${AGENT_OPS_STORE}.lock"; rmdir -- "$demo_dir"' EXIT
+
+  python -m agent_ops traces log --tool render-preview --duration-ms 100 --status ok >/dev/null
+  python -m agent_ops traces log --tool render-preview --duration-ms 900 --status error >/dev/null
+  python -m agent_ops traces log --tool read-fixture --duration-ms 150 --status ok >/dev/null
+  python -m agent_ops traces summary
+)
+```
+
+Output:
+
+```json
+{
+  "total_calls": 3,
+  "tools": {
+    "render-preview": {
+      "calls": 2,
+      "avg_duration_ms": 500.0,
+      "max_duration_ms": 900,
+      "errors": 1
+    },
+    "read-fixture": {
+      "calls": 1,
+      "avg_duration_ms": 150.0,
+      "max_duration_ms": 150,
+      "errors": 0
+    }
+  },
+  "slowest_tool": "render-preview"
+}
+```
+
 ## How it works
 
 **Store.** Run `agent-ops init` to create an empty store without replacing existing records. Default `~/.agent-ops/ops.jsonl`. Override with `--store PATH` or `AGENT_OPS_STORE`. Each record has `id`, `timestamp`, `kind` (`cost`, `prompt` or `trace`), plus the fields for that kind. Writes take an exclusive lock on a sidecar `ops.jsonl.lock` file, so several agents can log at once without losing or mixing lines; reads never wait on it.
