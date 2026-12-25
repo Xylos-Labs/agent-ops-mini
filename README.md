@@ -40,6 +40,35 @@ python -m agent_ops traces export --out traces.csv
 python -m agent_ops doctor
 ```
 
+## Shell completion
+
+After installing the CLI, generate a script for your shell. The script uses
+the installed parser's commands and flags. Regenerate it after upgrades.
+
+**Bash** — save the script and load it in your current shell.
+
+```bash
+mkdir -p ~/.bash_completion.d
+agent-ops completion bash > ~/.bash_completion.d/agent-ops
+source ~/.bash_completion.d/agent-ops
+```
+
+Add the `source` line to `~/.bashrc` to load it in new shells.
+
+**Zsh** — save the autoload function.
+
+```zsh
+mkdir -p ~/.zsh/completions
+agent-ops completion zsh > ~/.zsh/completions/_agent-ops
+```
+
+In `~/.zshrc`, put `fpath=(~/.zsh/completions $fpath)` before completion
+initialization. If your setup doesn't already initialize completion, follow
+it with `autoload -Uz compinit && compinit`. Start a new shell.
+
+Try typing `agent-ops traces log --du` and pressing Tab to complete
+`--duration-ms`. The scripts suggest names, without reading your store.
+
 ## How it works
 
 **Store.** Run `agent-ops init` to create an empty store without replacing existing records. Default `~/.agent-ops/ops.jsonl`. Override with `--store PATH` or `AGENT_OPS_STORE`. Each record has `id`, `timestamp`, `kind` (`cost`, `prompt` or `trace`), plus the fields for that kind. Writes take an exclusive lock on a sidecar `ops.jsonl.lock` file, so several agents can log at once without losing or mixing lines; reads never wait on it.
