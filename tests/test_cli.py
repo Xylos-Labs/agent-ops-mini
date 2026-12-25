@@ -2,6 +2,7 @@
 
 import csv
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -487,3 +488,54 @@ def test_cli_doctor_directory_store_reports_problem(tmp_path):
     assert "Records: 0, problems: 1" in r.stdout
     assert "store path is not a regular file" in r.stdout
     assert "Traceback" not in r.stderr
+
+
+def test_completion_scripts_cover_commands_and_flags_without_a_store(tmp_path):
+    for shell in ("bash", "zsh"):
+        result = _run(tmp_path, "completion", shell)
+        assert result.returncode == 0, result.stderr
+        for name in ("cost", "prompts", "traces", "log", "rollback", "export",
+                     "--store", "--input-tokens", "--version", "--duration-ms"):
+            assert name in result.stdout
+        assert result.stderr == ""
+    assert not (tmp_path / "ops.jsonl").exists()
+
+
+def test_completion_rejects_unknown_shell(tmp_path):
+    result = _run(tmp_path, "completion", "fish")
+    assert result.returncode == 2
+    assert "fish" in result.stderr
+    assert "bash" in result.stderr and "zsh" in result.stderr
+    assert result.stdout == ""
+
+
+def test_completion_skips_store_path_and_limits_flags_to_command(tmp_path):
+    # Run each installed shell, intercepting zsh's completion-only compadd builtin.
+    for shell, probe in {
+        "bash": """
+            source "$1"
+            COMP_WORDS=(agent-ops --store cost traces log --)
+            COMP_CWORD=5
+            _agent_ops
+            echo "${COMPREPLY[@]}"
+        """,
+        "zsh": """
+            fpath=("$PWD" $fpath)
+            autoload -Uz _agent-ops
+            compadd() { print -r -- "$@"; }
+            words=(agent-ops --store cost traces log --)
+            CURRENT=6
+            _agent-ops
+        """,
+    }.items():
+        if not shutil.which(shell):
+            continue
+        script = tmp_path / "_agent-ops"
+        script.write_text(_run(tmp_path, "completion", shell).stdout, encoding="utf-8")
+        run = subprocess.run(
+            [shell, "-f", "-c", probe, shell, str(script)],
+            check=False, cwd=tmp_path, capture_output=True, text=True,
+        )
+        assert run.returncode == 0, run.stderr
+        assert "--duration-ms" in run.stdout.split()
+        assert "--input-tokens" not in run.stdout.split()

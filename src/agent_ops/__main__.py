@@ -29,6 +29,7 @@ from . import cost as cost_mod
 from . import prompts as prompts_mod
 from . import store as store_mod
 from . import traces as traces_mod
+from .completion import completion_script
 
 DEFAULT_STORE = Path.home() / ".agent-ops" / "ops.jsonl"
 
@@ -413,7 +414,16 @@ def build_parser() -> argparse.ArgumentParser:
     p = groups.add_parser("doctor", help="Check the store for unreadable or broken records.")
     p.set_defaults(func=cmd_doctor)
 
+    p = groups.add_parser("completion", help="Print a shell completion script.")
+    p.add_argument("shell", choices=("bash", "zsh"))
+    p.set_defaults(func=cmd_completion)
+
     return parser
+
+
+def cmd_completion(args) -> int:
+    print(completion_script(build_parser(), args.shell))
+    return 0
 
 
 def main(argv=None) -> int:
