@@ -146,6 +146,60 @@ def test_cli_cost_summary_filters(tmp_path):
     assert _json(r.stdout)["calls"] == 1
 
 
+def test_cli_cost_summary_table_and_json(tmp_path):
+    for model, session, price, date_args in (
+        ("alpha", "work", "1", ()),
+        ("beta", "work", "2", ()),
+        ("alpha", "other", "3", ()),
+        ("alpha", "work", "4", ("--date", "2000-01-01")),
+    ):
+        result = _run(tmp_path, "cost", "log", "--model", model, "--session", session,
+                      "--input-tokens", "1000000", "--output-tokens", "10",
+                      "--price-in", price, "--price-out", "0", *date_args)
+        assert result.returncode == 0, result.stderr
+    filters = ("--days", "7", "--session", "work")
+    baseline = _run(tmp_path, "cost", "summary", *filters)
+    explicit = _run(tmp_path, "cost", "summary", *filters, "--format", "json")
+    assert baseline.returncode == explicit.returncode == 0
+    assert explicit.stdout == baseline.stdout
+    assert _json(baseline.stdout)["total_cost"] == 3.0
+
+    table = _run(tmp_path, "cost", "summary", *filters, "--format", "table")
+    assert table.returncode == 0, table.stderr
+    assert [line.split() for line in table.stdout.splitlines()] == [
+        ["model", "calls", "input", "output", "cost"],
+        ["alpha", "1", "1000000", "10", "$1.000000"],
+        ["beta", "1", "1000000", "10", "$2.000000"],
+        ["total", "2", "2000000", "20", "$3.000000"],
+    ]
+    filtered = _run(tmp_path, "cost", "summary", *filters, "--model", "alpha",
+                    "--format", "table")
+    assert filtered.returncode == 0, filtered.stderr
+    assert [line.split() for line in filtered.stdout.splitlines()[1:]] == [
+        ["alpha", "1", "1000000", "10", "$1.000000"],
+        ["total", "1", "1000000", "10", "$1.000000"],
+    ]
+    ranked = _run(tmp_path, "cost", "summary", *filters, "--top", "1",
+                  "--budget", "2", "--format", "table")
+    assert ranked.returncode == 1
+    assert "exceeds budget" in ranked.stderr
+    assert [line.split() for line in ranked.stdout.splitlines()[1:]] == [
+        ["beta", "1", "1000000", "10", "$2.000000"],
+        ["total", "2", "2000000", "20", "$3.000000"],
+    ]
+
+
+def test_cli_cost_summary_table_empty_and_invalid_format(tmp_path):
+    table = _run(tmp_path, "cost", "summary", "--format", "table")
+    assert table.returncode == 0, table.stderr
+    assert table.stdout.splitlines()[-1].split() == [
+        "total", "0", "0", "0", "$0.000000",
+    ]
+    invalid = _run(tmp_path, "cost", "summary", "--format", "csv")
+    assert invalid.returncode == 2
+    assert "--format" in invalid.stderr and "invalid choice" in invalid.stderr
+
+
 def test_cli_cost_summary_top(tmp_path):
     _run(tmp_path, "cost", "log", "--model", "cheap",
          "--input-tokens", "1000000", "--output-tokens", "0",

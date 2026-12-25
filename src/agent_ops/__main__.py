@@ -123,6 +123,26 @@ def cmd_cost_log(args) -> int:
     return 0
 
 
+def _print_cost_table(summary) -> None:
+    rows = [("model", "calls", "input", "output", "cost")]
+
+    def row(name, calls, input_tokens, output_tokens, cost):
+        return (name, str(calls), str(input_tokens), str(output_tokens), f"${cost:.6f}")
+
+    rows.extend(
+        row(model, entry["calls"], entry["input_tokens"],
+            entry["output_tokens"], entry["cost"])
+        for model, entry in summary["by_model"].items()
+    )
+    rows.append(row("total", summary["calls"], summary["input_tokens"],
+                    summary["output_tokens"], summary["total_cost"]))
+    widths = [max(map(len, column)) for column in zip(*rows)]
+    for name, *values in rows:
+        print("  ".join([name.ljust(widths[0]), *(
+            value.rjust(width) for value, width in zip(values, widths[1:])
+        )]))
+
+
 def cmd_cost_summary(args) -> int:
     if args.top is not None and args.top < 1:
         return _error("--top must be a positive integer")
@@ -131,7 +151,10 @@ def cmd_cost_summary(args) -> int:
     records = store_mod.load_all(_store_path(args))
     summary = cost_mod.summarise(
         records, days=args.days, model=args.model, session=args.session, top=args.top)
-    _print_json(summary)
+    if args.format == "table":
+        _print_cost_table(summary)
+    else:
+        _print_json(summary)
     if args.budget is None:
         return 0
 
@@ -346,6 +369,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Show only the N most expensive models, sorted highest first.")
     p.add_argument("--budget", type=float, metavar="USD",
                    help="Warn and exit with status 1 if filtered spend exceeds this amount.")
+    p.add_argument("--format", choices=["json", "table"], default="json",
+                   help="Output format (default: json).")
     p.set_defaults(func=cmd_cost_summary)
 
     # prompts
