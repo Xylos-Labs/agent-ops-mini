@@ -243,6 +243,41 @@ def test_cli_prompts_full_flow(tmp_path):
     assert r.stdout.strip() == "Hello, how can I help?"
 
 
+def test_cli_prompts_diff_color_is_opt_in_and_can_be_disabled(tmp_path):
+    for text in ("context\n--old line", "context\n++new line"):
+        saved = _run(tmp_path, "prompts", "save", "--name", "greeting",
+                     "--text", text)
+        assert saved.returncode == 0, saved.stderr
+    args = ("prompts", "diff", "--name", "greeting", "--from", "1", "--to", "2")
+    plain = _run(tmp_path, *args)
+    assert plain.returncode == 0, plain.stderr
+    assert plain.stdout == (
+        "--- greeting v1\n+++ greeting v2\n@@ -1,2 +1,2 @@\n"
+        " context\n---old line\n+++new line\n"
+    )
+    colored = _run(tmp_path, *args, "--color")
+    assert colored.returncode == 0, colored.stderr
+    assert colored.stdout == (
+        "--- greeting v1\n+++ greeting v2\n@@ -1,2 +1,2 @@\n context\n"
+        "\x1b[31m---old line\x1b[0m\n\x1b[32m+++new line\x1b[0m\n"
+    )
+    disabled = _run(tmp_path, *args, "--color", "--no-color")
+    assert disabled.returncode == 0, disabled.stderr
+    assert disabled.stdout == plain.stdout
+    enabled = _run(tmp_path, *args, "--no-color", "--color")
+    assert enabled.returncode == 0, enabled.stderr
+    assert enabled.stdout == colored.stdout
+
+
+def test_cli_prompts_diff_color_identical_versions_remain_plain(tmp_path):
+    saved = _run(tmp_path, "prompts", "save", "--name", "greeting", "--text", "hi")
+    assert saved.returncode == 0, saved.stderr
+    result = _run(tmp_path, "prompts", "diff", "--name", "greeting",
+                  "--from", "1", "--to", "1", "--color")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "(no differences between v1 and v1)\n"
+
+
 def test_cli_prompts_save_stdin_and_file(tmp_path):
     r = _run(tmp_path, "prompts", "save", "--name", "from-stdin", "--stdin",
              stdin="read from stdin\n")

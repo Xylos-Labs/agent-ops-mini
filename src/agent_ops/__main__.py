@@ -204,6 +204,19 @@ def cmd_prompts_show(args) -> int:
     return 0
 
 
+def _color_diff(diff: str) -> str:
+    """Color unified-diff body lines, leaving headers and context unchanged."""
+    lines = diff.splitlines(keepends=True)
+    for index in range(2, len(lines)):
+        line = lines[index]
+        if line.startswith(("-", "+")):
+            color = "\x1b[31m" if line.startswith("-") else "\x1b[32m"
+            text = line.removesuffix("\n")
+            ending = "\n" if line.endswith("\n") else ""
+            lines[index] = f"{color}{text}\x1b[0m{ending}"
+    return "".join(lines)
+
+
 def cmd_prompts_diff(args) -> int:
     records = store_mod.load_all(_store_path(args))
     old = prompts_mod.get_version(records, args.name, args.from_version)
@@ -215,7 +228,7 @@ def cmd_prompts_diff(args) -> int:
     diff = prompts_mod.diff_text(
         old["text"], new["text"], args.name, args.from_version, args.to_version)
     if diff:
-        print(diff, end="")
+        print(_color_diff(diff) if args.color else diff, end="")
     else:
         print(f"(no differences between v{args.from_version} and v{args.to_version})")
     return 0
@@ -373,6 +386,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--name", required=True)
     p.add_argument("--from", dest="from_version", type=int, required=True)
     p.add_argument("--to", dest="to_version", type=int, required=True)
+    p.add_argument("--color", action=argparse.BooleanOptionalAction, default=False,
+                   help="Color removed and added lines (plain by default).")
     p.set_defaults(func=cmd_prompts_diff)
     p = pr_sub.add_parser("rollback",
                           help="Save a new version copying an old version.")

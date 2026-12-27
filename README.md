@@ -26,6 +26,8 @@ python -m agent_ops cost summary --days 7 --budget 5
 python -m agent_ops prompts save --name greeting --text "Hello, how can I help?"
 python -m agent_ops prompts save --name greeting --text "Hello! How can I help today?"
 python -m agent_ops prompts diff --name greeting --from 1 --to 2
+# Opt in to red/green diff lines (plain by default; --no-color disables it)
+python -m agent_ops prompts diff --name greeting --from 1 --to 2 --color
 python -m agent_ops prompts rollback --name greeting --version 1
 
 # Trace tool calls and find the slow ones
