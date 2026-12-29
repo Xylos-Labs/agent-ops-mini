@@ -6,6 +6,7 @@ Usage:
   python -m agent_ops prompts save --name greeting --text "Hello!"
   python -m agent_ops prompts show --name greeting
   python -m agent_ops prompts diff --name greeting --from 1 --to 2
+  python -m agent_ops prompts export --out prompts.md
   python -m agent_ops traces log --tool search --duration-ms 350 --status ok
   python -m agent_ops traces summary
   python -m agent_ops traces export --out traces.csv
@@ -190,6 +191,24 @@ def cmd_prompts_list(args) -> int:
     return 0
 
 
+def cmd_prompts_export(args) -> int:
+    store_path = _store_path(args)
+    out_path = Path(args.out)
+    versions = prompts_mod.export_versions(
+        store_mod.load_all(store_path), all_versions=args.all,
+        session=args.session, tag=args.tag,
+    )
+    try:
+        if out_path.exists() and store_path.exists() and out_path.samefile(store_path):
+            return _error("cannot overwrite the prompt store")
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(prompts_mod.to_markdown(versions), encoding="utf-8")
+    except OSError as exc:
+        return _error(f"cannot write {args.out}: {exc}")
+    _print_json({"exported": len(versions), "out": str(out_path)})
+    return 0
+
+
 def cmd_prompts_show(args) -> int:
     records = store_mod.load_all(_store_path(args))
     if args.version is not None:
@@ -365,6 +384,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--session", default=None,
                    help="Only prompts whose latest version has this session")
     p.set_defaults(func=cmd_prompts_list)
+    p = pr_sub.add_parser("export", help="Write the latest prompts to Markdown.")
+    p.add_argument("--out", required=True, help="Output Markdown file path")
+    p.add_argument("--all", action="store_true", help="Include older versions, newest first")
+    p.add_argument("--session", help="Only versions from this session")
+    p.add_argument("--tag", help="Only versions with this tag")
+    p.set_defaults(func=cmd_prompts_export)
     p = pr_sub.add_parser("show", help="Print a prompt version's text.")
     p.add_argument("--name", required=True)
     p.add_argument("--version", type=int, default=None)

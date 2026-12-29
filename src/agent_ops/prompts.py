@@ -6,6 +6,8 @@ is just a new version whose text copies an old one.
 """
 
 import difflib
+import re
+from itertools import groupby
 
 
 def next_version(records, name: str) -> int:
@@ -57,6 +59,33 @@ def list_names(records, name=None, session=None) -> list:
         for k in sorted(rows)
         if session is None or latest_sessions[k] == session
     ]
+
+
+def export_versions(records, *, all_versions=False, session=None, tag=None) -> list:
+    """Filter the latest version per name, or each version when exporting history."""
+    versions = sorted(
+        (r for r in records if r.get("kind") == "prompt"),
+        key=lambda r: (r["name"], -int(r["version"])),
+    )
+    if not all_versions:
+        versions = [next(group) for _, group in groupby(versions, key=lambda r: r["name"])]
+    return [r for r in versions
+            if (session is None or r.get("session", "default") == session)
+            and (tag is None or r.get("tag") == tag)]
+
+
+def to_markdown(versions) -> str:
+    """Keep each prompt verbatim, including any code fences in its text."""
+    sections = []
+    for record in versions:
+        name = " ".join(record["name"].splitlines())
+        text = record["text"]
+        longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+        fence = "`" * max(3, longest + 1)
+        if not text.endswith("\n"):
+            text += "\n"
+        sections.append(f"## {name} v{record['version']}\n\n{fence}\n{text}{fence}\n")
+    return "\n".join(sections)
 
 
 def diff_text(old_text: str, new_text: str, name: str, old_version: int,

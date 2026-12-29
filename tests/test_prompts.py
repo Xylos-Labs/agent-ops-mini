@@ -57,6 +57,14 @@ def test_list_names_filters_by_latest_version_session():
     assert [r["name"] for r in rows_both] == ["checkout"]
 
 
+def test_export_versions_orders_numerically_and_ignores_other_records():
+    older = _record("greeting", 2, "hi")
+    newer = _record("greeting", 10, "hello")
+    records = [older, {"kind": "trace"}, newer]
+    assert prompts_mod.export_versions(records) == [newer]
+    assert prompts_mod.export_versions(records, all_versions=True) == [newer, older]
+
+
 def test_diff_text_marks_changed_lines():
     diff = prompts_mod.diff_text("Hello, how can I help?\n",
                                  "Hello! How can I help today?\n",

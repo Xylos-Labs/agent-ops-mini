@@ -27,6 +27,7 @@ python -m agent_ops prompts save --name greeting --text "Hello, how can I help?"
 python -m agent_ops prompts save --name greeting --text "Hello! How can I help today?"
 python -m agent_ops prompts diff --name greeting --from 1 --to 2
 python -m agent_ops prompts rollback --name greeting --version 1
+python -m agent_ops prompts export --out prompts.md
 
 # Trace tool calls and find the slow ones
 python -m agent_ops traces log --tool search --duration-ms 350 --status ok
@@ -47,6 +48,8 @@ python -m agent_ops doctor
 **Cost.** Cost is computed from a small built-in per-1M-token price table for common models (gpt-4o, gpt-4o-mini, claude-sonnet-4, claude-haiku, gemini-2.5-flash). Prices are a snapshot of public list prices and are approximate. An unknown model costs 0.00 and is flagged `price_unknown: true`; pass `--price-in` / `--price-out` (USD per 1M tokens) to override for one call.
 
 **Prompts.** Versions auto-increment per name. `show` prints the latest version by default; `diff` is a plain unified diff; `rollback` saves a new version whose text copies the old one, so history is never rewritten.
+
+`prompts export --out prompts.md` writes a Markdown section for the latest version of each prompt, sorted by name. Use `--session` and `--tag` to select prompts whose latest version matches both filters. With `--all`, the filters apply to each version and matches appear newest first within each name. An empty selection produces an empty file.
 
 **Traces.** `list` shows newest first; `--slow MS` keeps only calls slower than MS. `summary` reports per-tool call counts, average and max duration, and error counts, and names the slowest tool (highest average duration). `export --out PATH` writes trace records to CSV (`timestamp,session,tool,duration_ms,status`) with optional `--tool`, `--status`, and `--slow` filters.
 

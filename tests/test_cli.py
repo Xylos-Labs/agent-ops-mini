@@ -318,6 +318,61 @@ def test_cli_prompts_list_session_filter(tmp_path):
     ]
 
 
+def test_cli_prompts_export_markdown(tmp_path):
+    _run(tmp_path, "prompts", "save", "--name", "welcome", "--text", "old")
+    _run(tmp_path, "prompts", "save", "--name", "welcome", "--text", "Hello!")
+    _run(tmp_path, "prompts", "save", "--name", "code", "--stdin",
+         stdin="Résumé\n```py\nprint(42)\n```\n")
+    out = tmp_path / "docs" / "prompts.md"
+    r = _run(tmp_path, "prompts", "export", "--out", str(out))
+    assert r.returncode == 0, r.stderr
+    assert _json(r.stdout) == {"exported": 2, "out": str(out)}
+    assert out.read_text(encoding="utf-8") == (
+        "## code v1\n\n````\nRésumé\n```py\nprint(42)\n```\n````\n\n"
+        "## welcome v2\n\n```\nHello!\n```\n"
+    )
+
+
+def test_cli_prompts_export_all_and_filters(tmp_path):
+    for text, session, tag in [("first", "draft", "dev"),
+                               ("second", "final", "dev"),
+                               ("third", "final", "prod")]:
+        _run(tmp_path, "prompts", "save", "--name", "reply", "--text", text,
+             "--session", session, "--tag", tag)
+    out = tmp_path / "export.md"
+    args = ("prompts", "export", "--out", str(out))
+    r = _run(tmp_path, *args, "--all")
+    assert r.returncode == 0, r.stderr
+    text = out.read_text(encoding="utf-8")
+    assert text.index("reply v3") < text.index("reply v2") < text.index("reply v1")
+
+    filters = ("--session", "final", "--tag", "dev")
+    r = _run(tmp_path, *args, *filters)
+    assert r.returncode == 0, r.stderr
+    assert out.read_bytes() == b""  # the latest version does not match
+    r = _run(tmp_path, *args, "--all", *filters)
+    assert r.returncode == 0, r.stderr
+    assert out.read_text(encoding="utf-8") == "## reply v2\n\n```\nsecond\n```\n"
+
+
+def test_cli_prompts_export_empty_store(tmp_path):
+    out = tmp_path / "empty.md"
+    r = _run(tmp_path, "prompts", "export", "--out", str(out))
+    assert r.returncode == 0, r.stderr
+    assert _json(r.stdout)["exported"] == 0
+    assert out.read_bytes() == b""
+
+
+def test_cli_prompts_export_does_not_overwrite_store(tmp_path):
+    _run(tmp_path, "prompts", "save", "--name", "hello", "--text", "hi")
+    store = tmp_path / "ops.jsonl"
+    before = store.read_bytes()
+    r = _run(tmp_path, "prompts", "export", "--out", str(store))
+    assert r.returncode == 2
+    assert "store" in r.stderr
+    assert store.read_bytes() == before
+
+
 # ---------------------------------------------------------------- traces
 
 def test_cli_traces_log_list_summary(tmp_path):
