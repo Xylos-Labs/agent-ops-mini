@@ -130,7 +130,8 @@ def cmd_cost_summary(args) -> int:
         return _error("--budget must be a finite, non-negative USD amount")
     records = store_mod.load_all(_store_path(args))
     summary = cost_mod.summarise(
-        records, days=args.days, model=args.model, session=args.session, top=args.top)
+        records, days=args.days, model=args.model, session=args.session, top=args.top,
+        by_session=args.by_session)
     _print_json(summary)
     if args.budget is None:
         return 0
@@ -338,12 +339,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--date", default=None,
                    help="Backdate the call (YYYY-MM-DD or YYYY-MM-DDTHH:MM, UTC)")
     p.set_defaults(func=cmd_cost_log)
-    p = cost_sub.add_parser("summary", help="Totals by model.")
+    p = cost_sub.add_parser("summary", help="Totals by model or session.")
     _add_days(p)
     p.add_argument("--model", default=None)
     p.add_argument("--session", default=None)
+    p.add_argument("--by-session", action="store_true",
+                   help="Group totals by session instead of model.")
     p.add_argument("--top", type=int, default=None,
-                   help="Show only the N most expensive models, sorted highest first.")
+                   help="Show only the N most expensive groups, sorted highest first.")
     p.add_argument("--budget", type=float, metavar="USD",
                    help="Warn and exit with status 1 if filtered spend exceeds this amount.")
     p.set_defaults(func=cmd_cost_summary)

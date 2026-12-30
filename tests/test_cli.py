@@ -146,6 +146,60 @@ def test_cli_cost_summary_filters(tmp_path):
     assert _json(r.stdout)["calls"] == 1
 
 
+def test_cli_cost_summary_by_session(tmp_path):
+    for model, session, input_tokens, output_tokens, date_args in (
+        ("gpt-4o-mini", "first", "1000000", "1000000", ()),
+        ("gpt-4o-mini", "first", "2000000", "0", ()),
+        ("gpt-4o-mini", "second", "0", "1000000", ()),
+        ("gpt-4o", "second", "1000000", "0", ()),
+        ("gpt-4o-mini", "old", "1000000", "0", ("--date", "2000-01-01")),
+    ):
+        result = _run(tmp_path, "cost", "log", "--model", model,
+                      "--session", session, "--input-tokens", input_tokens,
+                      "--output-tokens", output_tokens, *date_args)
+        assert result.returncode == 0, result.stderr
+
+    filters = ("--days", "7", "--model", "gpt-4o-mini")
+    baseline = _run(tmp_path, "cost", "summary", *filters)
+    assert baseline.returncode == 0, baseline.stderr
+    assert _json(baseline.stdout) == {
+        "calls": 3, "input_tokens": 3000000, "output_tokens": 2000000,
+        "total_cost": 1.65,
+        "by_model": {"gpt-4o-mini": {"calls": 3, "input_tokens": 3000000,
+                                       "output_tokens": 2000000, "cost": 1.65}},
+    }
+    result = _run(tmp_path, "cost", "summary", "--by-session", *filters)
+    assert result.returncode == 0, result.stderr
+    out = _json(result.stdout)
+    assert out == {
+        "calls": 3, "input_tokens": 3000000, "output_tokens": 2000000,
+        "total_cost": 1.65,
+        "by_session": {
+            "first": {"calls": 2, "input_tokens": 3000000,
+                      "output_tokens": 1000000, "cost": 1.05},
+            "second": {"calls": 1, "input_tokens": 0,
+                       "output_tokens": 1000000, "cost": 0.6},
+        },
+    }
+    all_models = _run(tmp_path, "cost", "summary", "--by-session", "--days", "7")
+    assert all_models.returncode == 0, all_models.stderr
+    assert _json(all_models.stdout) == {
+        "calls": 4, "input_tokens": 4000000, "output_tokens": 2000000,
+        "total_cost": 4.15,
+        "by_session": {"first": out["by_session"]["first"],
+                       "second": {"calls": 2, "input_tokens": 1000000,
+                                  "output_tokens": 1000000, "cost": 3.1}},
+    }
+    top = _run(tmp_path, "cost", "summary", "--by-session", *filters, "--top", "1")
+    assert top.returncode == 0, top.stderr
+    assert _json(top.stdout) == {**out, "by_session": {"first": out["by_session"]["first"]}}
+    empty = _run(tmp_path, "cost", "summary", "--by-session", "--session", "absent")
+    assert empty.returncode == 0, empty.stderr
+    assert _json(empty.stdout) == {"calls": 0, "input_tokens": 0,
+                                  "output_tokens": 0, "total_cost": 0.0, "by_session": {}}
+    assert _run(tmp_path, "cost", "summary", *filters).stdout == baseline.stdout
+
+
 def test_cli_cost_summary_top(tmp_path):
     _run(tmp_path, "cost", "log", "--model", "cheap",
          "--input-tokens", "1000000", "--output-tokens", "0",
