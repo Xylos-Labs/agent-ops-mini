@@ -487,3 +487,27 @@ def test_cli_doctor_directory_store_reports_problem(tmp_path):
     assert "Records: 0, problems: 1" in r.stdout
     assert "store path is not a regular file" in r.stdout
     assert "Traceback" not in r.stderr
+
+
+def test_cli_traces_top_combines_with_days(tmp_path):
+    for tool, duration in [("fast", 20), ("slow", 500), ("slow", 100), ("old", 9000)]:
+        result = _run(tmp_path, "traces", "log", "--tool", tool,
+                      "--duration-ms", str(duration))
+        assert result.returncode == 0, result.stderr
+    store = tmp_path / "ops.jsonl"
+    records = [json.loads(line) for line in store.read_text().splitlines()]
+    records[-1]["timestamp"] = "2000-01-01T00:00:00+00:00"
+    store.write_text("".join(json.dumps(record) + "\n" for record in records))
+    result = _run(tmp_path, "traces", "summary", "--days", "1", "--top", "1")
+    assert result.returncode == 0, result.stderr
+    summary = _json(result.stdout)
+    assert summary == {"total_calls": 3, "slowest_tool": "slow", "tools": {
+        "slow": {"calls": 2, "avg_duration_ms": 300.0,
+                 "max_duration_ms": 500, "errors": 0}}}
+    full = _run(tmp_path, "traces", "summary", "--days", "1")
+    assert full.returncode == 0, full.stderr
+    assert list(_json(full.stdout)["tools"]) == ["fast", "slow"]
+    for invalid in ("0", "-1"):
+        result = _run(tmp_path, "traces", "summary", "--top", invalid)
+        assert result.returncode == 2
+        assert "--top must be a positive integer" in result.stderr

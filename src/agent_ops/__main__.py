@@ -267,8 +267,10 @@ def cmd_traces_list(args) -> int:
 
 
 def cmd_traces_summary(args) -> int:
+    if args.top is not None and args.top < 1:
+        return _error("--top must be a positive integer")
     records = store_mod.load_all(_store_path(args))
-    _print_json(traces_mod.summarise(records, days=args.days))
+    _print_json(traces_mod.summarise(records, days=args.days, top=args.top))
     return 0
 
 
@@ -400,6 +402,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_traces_list)
     p = tr_sub.add_parser("summary", help="Per-tool counts and durations.")
     _add_days(p)
+    p.add_argument("--top", type=int, default=None,
+                   help="Show only the N slowest tools by average duration, highest first.")
     p.set_defaults(func=cmd_traces_summary)
     p = tr_sub.add_parser("export", help="Export trace records to a CSV file.")
     p.add_argument("--out", required=True, help="Output CSV file path")

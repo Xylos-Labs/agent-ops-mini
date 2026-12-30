@@ -34,6 +34,8 @@ python -m agent_ops traces log --tool build --duration-ms 4200 --status error
 python -m agent_ops traces list --slow 1000
 python -m agent_ops traces list --status error
 python -m agent_ops traces summary
+# Show the five slowest tools by average duration over the last week
+python -m agent_ops traces summary --days 7 --top 5
 python -m agent_ops traces export --out traces.csv
 
 # Check the store for unreadable or broken records

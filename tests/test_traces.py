@@ -75,3 +75,19 @@ def test_to_csv_writes_header_and_rows():
 def test_to_csv_empty_records_writes_only_header():
     rows = list(csv.reader(io.StringIO(traces_mod.to_csv([]))))
     assert rows == [["timestamp", "session", "tool", "duration_ms", "status"]]
+
+
+def test_summarise_top_ranks_by_average_and_preserves_totals():
+    records = [_record("fast", 1000), _record("fast", 0),
+               _record("slow", 800), _record("slow", 600, "error"),
+               _record("tie", 700)]
+    full = traces_mod.summarise(records)
+    ranked = traces_mod.summarise(records, top=2)
+    assert list(ranked["tools"]) == ["slow", "tie"]
+    assert ranked["tools"]["slow"] == {
+        "calls": 2, "avg_duration_ms": 700.0, "max_duration_ms": 800,
+        "errors": 1}
+    assert ranked["total_calls"] == full["total_calls"] == 5
+    assert ranked["slowest_tool"] == full["slowest_tool"] == "slow"
+    assert traces_mod.summarise([], top=3) == traces_mod.summarise([])
+    assert list(traces_mod.summarise(records, top=9)["tools"]) == ["slow", "tie", "fast"]
