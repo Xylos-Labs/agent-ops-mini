@@ -2,6 +2,7 @@
 
 Usage:
   python -m agent_ops cost log --model gpt-4o --input-tokens 1000 --output-tokens 200
+  python -m agent_ops cost list --session work
   python -m agent_ops cost summary --days 7
   python -m agent_ops prompts save --name greeting --text "Hello!"
   python -m agent_ops prompts show --name greeting
@@ -120,6 +121,24 @@ def cmd_cost_log(args) -> int:
     if not known:
         print(f"note: no price for model {args.model!r}; cost recorded as 0.00 "
               f"(use --price-in/--price-out to override)", file=sys.stderr)
+    return 0
+
+
+def cmd_cost_list(args) -> int:
+    records = store_mod.load_all(_store_path(args))
+    costs = cost_mod.filter_costs(records, days=args.days, model=args.model, session=args.session)
+    if not costs:
+        print("No records.")
+        return 0
+
+    def cell(value):
+        return str(value).replace("\\", "\\\\").replace("\t", "\\t").replace("\r", "\\r").replace("\n", "\\n")
+
+    for call in sorted(costs, key=lambda r: r.get("timestamp", ""), reverse=True):
+        print(cell(call.get("timestamp", "")), cell(call.get("session", "default")),
+              cell(call.get("model", "")),
+              call.get("input_tokens", 0), call.get("output_tokens", 0),
+              f"{float(call.get('cost', 0)):.6f}", sep="\t")
     return 0
 
 
@@ -338,6 +357,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--date", default=None,
                    help="Backdate the call (YYYY-MM-DD or YYYY-MM-DDTHH:MM, UTC)")
     p.set_defaults(func=cmd_cost_log)
+    p = cost_sub.add_parser("list", help="List individual calls, newest first.")
+    _add_days(p)
+    p.add_argument("--model", default=None)
+    p.add_argument("--session", default=None)
+    p.set_defaults(func=cmd_cost_list)
     p = cost_sub.add_parser("summary", help="Totals by model.")
     _add_days(p)
     p.add_argument("--model", default=None)

@@ -134,6 +134,52 @@ def test_cli_cost_log_backdate_and_bad_date(tmp_path):
         assert "--date" in r_bad.stderr
 
 
+def test_cli_cost_list_empty(tmp_path):
+    result = _run(tmp_path, "cost", "list")
+    assert result.returncode == 0
+    assert "no records" in result.stdout.lower()
+
+
+def test_cli_cost_list_newest_first_and_filters(tmp_path):
+    def log(model, session, *extra):
+        r = _run(tmp_path, "cost", "log", "--model", model, "--session", session,
+                 "--input-tokens", "200", "--output-tokens", "100",
+                 "--price-in", "1", "--price-out", "3", *extra)
+        assert r.returncode == 0, r.stderr
+
+    log("alpha", "review")
+    log("beta", "review", "--date", "2001-01-03")
+    log("alpha", "draft", "--date", "2001-01-02")
+    log("alpha", "review", "--date", "2001-01-01")
+    saved = _run(tmp_path, "prompts", "save", "--name", "note", "--text", "not a cost")
+    assert saved.returncode == 0
+    result = _run(tmp_path, "cost", "list")
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    assert len(lines) == 4
+    assert lines[0].endswith("review\talpha\t200\t100\t0.000500")
+    assert [line[:10] for line in lines[1:]] == ["2001-01-03", "2001-01-02", "2001-01-01"]
+
+    def listed(*filters):
+        r = _run(tmp_path, "cost", "list", *filters)
+        assert r.returncode == 0, r.stderr
+        return r.stdout.splitlines()
+
+    assert listed("--model", "alpha") == [lines[0], lines[2], lines[3]]
+    assert listed("--session", "review") == [lines[0], lines[1], lines[3]]
+    assert listed("--session", "review", "--model", "alpha", "--days", "7") == lines[:1]
+
+
+def test_cli_cost_list_keeps_one_line_per_call(tmp_path):
+    r = _run(tmp_path, "cost", "log", "--session", "a\tb\nc", "--model", "test",
+             "--input-tokens", "0", "--output-tokens", "0")
+    assert r.returncode == 0
+    listing = _run(tmp_path, "cost", "list")
+    assert listing.returncode == 0
+    assert len(listing.stdout.splitlines()) == 1
+    assert listing.stdout.split("\t")[1] == r"a\tb\nc"
+
+
 def test_cli_cost_summary_filters(tmp_path):
     _run(tmp_path, "cost", "log", "--model", "gpt-4o-mini",
          "--input-tokens", "100", "--output-tokens", "100")

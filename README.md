@@ -18,6 +18,7 @@ pip install -e ".[dev]"
 
 # Track what a model call cost
 python -m agent_ops cost log --model gpt-4o-mini --input-tokens 1200 --output-tokens 300
+python -m agent_ops cost list --model gpt-4o-mini --days 7
 python -m agent_ops cost summary --days 7
 # Warn and exit with status 1 if the last 7 days cost more than 5 USD
 python -m agent_ops cost summary --days 7 --budget 5
@@ -45,6 +46,8 @@ python -m agent_ops doctor
 **Store.** Run `agent-ops init` to create an empty store without replacing existing records. Default `~/.agent-ops/ops.jsonl`. Override with `--store PATH` or `AGENT_OPS_STORE`. Each record has `id`, `timestamp`, `kind` (`cost`, `prompt` or `trace`), plus the fields for that kind. Writes take an exclusive lock on a sidecar `ops.jsonl.lock` file, so several agents can log at once without losing or mixing lines; reads never wait on it.
 
 **Cost.** Cost is computed from a small built-in per-1M-token price table for common models (gpt-4o, gpt-4o-mini, claude-sonnet-4, claude-haiku, gemini-2.5-flash). Prices are a snapshot of public list prices and are approximate. An unknown model costs 0.00 and is flagged `price_unknown: true`; pass `--price-in` / `--price-out` (USD per 1M tokens) to override for one call.
+
+`cost list` prints one tab-separated line per call, newest first: UTC timestamp, session, model, input tokens, output tokens and cost in USD. Combine `--days`, `--session` and `--model` as for `cost summary`. If nothing matches, it prints `No records.` and exits successfully.
 
 **Prompts.** Versions auto-increment per name. `show` prints the latest version by default; `diff` is a plain unified diff; `rollback` saves a new version whose text copies the old one, so history is never rewritten.
 
