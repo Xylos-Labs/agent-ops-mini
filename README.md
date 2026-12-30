@@ -19,6 +19,8 @@ pip install -e ".[dev]"
 # Track what a model call cost
 python -m agent_ops cost log --model gpt-4o-mini --input-tokens 1200 --output-tokens 300
 python -m agent_ops cost summary --days 7
+# Compare spend by session instead of by model (also supports --top and filters)
+python -m agent_ops cost summary --days 7 --by-session
 # Warn and exit with status 1 if the last 7 days cost more than 5 USD
 python -m agent_ops cost summary --days 7 --budget 5
 

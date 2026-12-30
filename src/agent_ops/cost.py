@@ -38,8 +38,8 @@ def compute_cost(model, input_tokens, output_tokens, price_in=None, price_out=No
     return round(cost, 6), price_in, price_out, True
 
 
-def summarise(records, days=None, model=None, session=None, top=None) -> dict:
-    """Totals over cost records, with a per-model breakdown."""
+def summarise(records, days=None, model=None, session=None, top=None, by_session=False) -> dict:
+    """Totals over cost records, grouped by model or by session."""
     from . import store as store_mod
 
     costs = [r for r in records if r.get("kind") == "cost"]
@@ -48,9 +48,10 @@ def summarise(records, days=None, model=None, session=None, top=None) -> dict:
         costs = [r for r in costs if r.get("model") == model]
     if session:
         costs = [r for r in costs if r.get("session") == session]
-    by_model = {}
+    groups = {}
     for r in costs:
-        entry = by_model.setdefault(r.get("model", ""), {
+        key = r.get("session", "default") if by_session else r.get("model", "")
+        entry = groups.setdefault(key, {
             "calls": 0, "input_tokens": 0, "output_tokens": 0, "cost": 0.0,
         })
         entry["calls"] += 1
@@ -58,12 +59,12 @@ def summarise(records, days=None, model=None, session=None, top=None) -> dict:
         entry["output_tokens"] += int(r.get("output_tokens", 0))
         entry["cost"] = round(entry["cost"] + float(r.get("cost", 0.0)), 6)
     if top is not None:
-        ranked = sorted(by_model.items(), key=lambda item: item[1]["cost"], reverse=True)
-        by_model = dict(ranked[:top])
+        ranked = sorted(groups.items(), key=lambda item: item[1]["cost"], reverse=True)
+        groups = dict(ranked[:top])
     return {
         "calls": len(costs),
         "input_tokens": sum(int(r.get("input_tokens", 0)) for r in costs),
         "output_tokens": sum(int(r.get("output_tokens", 0)) for r in costs),
         "total_cost": round(sum(float(r.get("cost", 0.0)) for r in costs), 6),
-        "by_model": by_model,
+        "by_session" if by_session else "by_model": groups,
     }
