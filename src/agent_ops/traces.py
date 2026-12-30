@@ -34,11 +34,12 @@ def to_csv(records) -> str:
     return buf.getvalue()
 
 
-def summarise(records, days=None) -> dict:
+def summarise(records, days=None, *, top=None) -> dict:
     """Per-tool counts, avg/max duration and error counts.
 
     ``slowest_tool`` is the tool with the highest average duration
-    (None when there are no trace records).
+    (None when there are no trace records). When top is set, only the
+    N slowest tools are included; total_calls still counts all filtered calls.
     """
     from . import store as store_mod
 
@@ -62,6 +63,9 @@ def summarise(records, days=None) -> dict:
         del entry["_total_ms"]
         if slowest is None or entry["avg_duration_ms"] > tools[slowest]["avg_duration_ms"]:
             slowest = tool
+    if top is not None:
+        ranked = sorted(tools.items(), key=lambda item: item[1]["avg_duration_ms"], reverse=True)
+        tools = dict(ranked[:top])
     return {
         "total_calls": len(traces),
         "tools": tools,
